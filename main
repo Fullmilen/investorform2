@@ -1,0 +1,83 @@
+from flask import Flask, render_template, request, jsonify
+
+app = Flask(__name__)
+
+OBJETIVO = 2183500  # Total do projeto
+CAPITAL_INICIAL = 900000  # Capital fictício por investidor
+investidores = {}  # armazenar nome, capital restante e total investido
+
+@app.route('/')
+def index():
+    return render_template('index.html', objetivo=OBJETIVO, capital=CAPITAL_INICIAL)
+
+@app.route('/investir', methods=['POST'])
+def investir():
+    data = request.get_json()
+
+    # Validação do envio de dados
+    if not data:
+        return jsonify({'error': 'No data provided'}), 400
+
+    # Validação do nome
+    nome = data.get('nome')
+    if not nome or not isinstance(nome, str) or not nome.strip():
+        return jsonify({'error': 'Valid name is required'}), 400
+    nome = nome.strip()  # remove espaços extras
+
+    # Validação do valor
+    valor_raw = data.get('valor')
+    if valor_raw is None:
+        return jsonify({'error': 'Investment value is required'}), 400
+
+    #  Tratamento do valor (aceita vírgula e ponto)
+    if isinstance(valor_raw, str):
+        valor_raw = valor_raw.replace(".", "")
+        valor_raw = valor_raw.replace(",", ".")
+
+    try:
+        valor = float(valor_raw)  # primeiro float para evitar duplicação
+        valor = int(valor)        # converte para inteiro
+    except (ValueError, TypeError):
+        return jsonify({'error': 'Investment value must be a valid number'}), 400
+
+    if valor <= 0:
+        return jsonify({'error': 'Investment value must be positive'}), 400
+
+    # Inicializa investidor se não existir
+    if nome not in investidores:
+        investidores[nome] = {'saldo': CAPITAL_INICIAL, 'total_investido': 0}
+
+    # Limita investimento ao saldo restante
+    valor = min(valor, investidores[nome]['saldo'])
+    if valor == 0:
+        return jsonify({'error': 'Insufficient balance for this investment'}), 400
+
+    # Atualiza saldo e total investido
+    investidores[nome]['saldo'] -= valor
+    investidores[nome]['total_investido'] += valor
+
+    # Total acumulado do projeto
+    total_acumulado = sum(inv['total_investido'] for inv in investidores.values())
+    aprovado = total_acumulado >= OBJETIVO
+
+    return jsonify({
+        'total_acumulado': total_acumulado,
+        'aprovado': aprovado,
+        'investidores': investidores
+    })
+
+@app.route('/status', methods=['GET'])
+def status():
+    total_acumulado = sum(inv['total_investido'] for inv in investidores.values())
+    aprovado = total_acumulado >= OBJETIVO
+    return jsonify({
+        'total_acumulado': total_acumulado,
+        'objetivo': OBJETIVO,
+        'aprovado': aprovado,
+        'investidores': investidores
+    })
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=5000, debug=True)
+
+
